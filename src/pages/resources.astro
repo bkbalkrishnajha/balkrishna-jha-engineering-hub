@@ -291,17 +291,24 @@ const sections = [
             });
           }
 
-          // Protected resources ALWAYS require entering the password (never auto-unlocked by admin session)
+          // Protected resources: automatically bypassed if admin views it, otherwise requires password
           const isUnlocked = !parsedRes.isProtected
             ? true
-            : sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
+            : (isAdmin || sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true');
 
           let actionMarkup = '';
           if (isUnlocked) {
             if (parsedRes.isProtected) {
               actionMarkup = `
                 <div id="res-action-${item.id}">
-                  ${renderUnlockedContent(item.id, parsedRes.files)}
+                  ${renderFileLinks(parsedRes.files)}
+                  ${isAdmin ? `<div style="margin-top: 0.4rem; font-size: 0.72rem; color: #16a34a; font-weight: 600;">🔓 Unlocked for Admin · Password: <code style="background:rgba(0,0,0,0.06);padding:1px 4px;border-radius:3px;">${escapeHtml(parsedRes.password || '')}</code></div>` : `
+                    <div style="margin-top: 0.5rem; text-align: right;">
+                      <button type="button" onclick="window.handleLockResource('${item.id}')" style="background: none; border: none; font-size: 0.75rem; color: var(--muted); cursor: pointer; text-decoration: underline;">
+                        🔒 Lock File
+                      </button>
+                    </div>
+                  `}
                 </div>
               `;
             } else {

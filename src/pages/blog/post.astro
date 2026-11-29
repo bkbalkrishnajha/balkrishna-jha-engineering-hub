@@ -65,6 +65,11 @@ import Icon from '@components/Icon.astro';
           🔒 <strong>Admin Preview:</strong> This article is unpublished (Admin Only). It is hidden from the public website and visible here because you are logged into the Admin session.
         </div>
 
+        <!-- Admin Bypass Notice -->
+        <div id="admin-bypass-notice" style="display: none; margin-bottom: 2rem; padding: 0.85rem 1.25rem; background: #ecfdf5; border: 1px solid #10b981; border-radius: 8px; color: #065f46; font-size: 0.9rem; font-weight: 500;">
+          🔓 <strong>Admin Access:</strong> Password protection bypassed for administrator. (Password: <code id="admin-bypass-password" style="background:rgba(0,0,0,0.06);padding:1px 4px;border-radius:3px;"></code>)
+        </div>
+
         <!-- Password Lock Card -->
         <div id="post-lock-card" style="display: none; margin: 2rem 0; padding: 2.75rem 1.5rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 14px; text-align: center;">
           <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">🔑</div>
@@ -406,13 +411,22 @@ import Icon from '@components/Icon.astro';
 
       // Access control & content display
       const parsed = parsePostData(data);
-      // Protected articles ALWAYS require entering the password (never auto-unlocked by admin session)
-      const isAlreadyUnlocked = !parsed.isProtected || sessionStorage.getItem(`post_unlocked_${data.id}`) === 'true';
+      // Protected articles: bypassed if admin views it, otherwise strictly requires entering password
+      const isAlreadyUnlocked = !parsed.isProtected || isAdmin || sessionStorage.getItem(`post_unlocked_${data.id}`) === 'true';
 
       if (isAlreadyUnlocked) {
         bodyEl.innerHTML = renderMarkdown(parsed.content || '');
         bodyEl.style.display = 'block';
         lockCard.style.display = 'none';
+
+        if (isAdmin && parsed.isProtected) {
+          const bypassNotice = document.getElementById('admin-bypass-notice');
+          const bypassPass = document.getElementById('admin-bypass-password');
+          if (bypassNotice && bypassPass) {
+            bypassPass.textContent = parsed.password || '';
+            bypassNotice.style.display = 'block';
+          }
+        }
       } else {
         bodyEl.style.display = 'none';
         lockCard.style.display = 'block';

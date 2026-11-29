@@ -230,12 +230,20 @@ const formatDate = (date: Date) =>
 
     if (homePostsGrid) {
       const loadHomePosts = async () => {
-        const { data, error } = await supabase
+        const { data: sessionData } = await supabase.auth.getSession();
+        const isAdmin = Boolean(sessionData?.session);
+
+        let query = supabase
           .from('posts')
           .select('*')
-          .eq('is_published', true)
           .order('created_at', { ascending: false })
           .limit(3);
+
+        if (!isAdmin) {
+          query = query.eq('is_published', true);
+        }
+
+        const { data, error } = await query;
 
         if (!error && data && data.length > 0) {
           if (homePostsFallback) homePostsFallback.style.display = 'none';
@@ -263,7 +271,7 @@ const formatDate = (date: Date) =>
                     <span class="listing-category">${escapeHtml(post.category || 'Civil Engineering')}</span>
                     <span>${escapeHtml(date)}</span>
                   </div>
-                  ${isProtected ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
+                  ${isProtected ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; background: ${isAdmin ? 'rgba(22, 163, 74, 0.12)' : 'rgba(217, 119, 6, 0.12)'}; color: ${isAdmin ? '#15803d' : '#b45309'}; border: 1px solid ${isAdmin ? 'rgba(22, 163, 74, 0.25)' : 'rgba(217, 119, 6, 0.25)'}; border-radius: 9999px;">${isAdmin ? '🔓 Admin Access' : '🔒 Protected'}</span>` : ''}
                 </div>
                 <h3>
                   <a href="${postUrl}" style="color: inherit; text-decoration: none;">
@@ -272,7 +280,7 @@ const formatDate = (date: Date) =>
                 </h3>
                 ${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}
                 <a href="${postUrl}" class="listing-read">
-                  ${isProtected ? 'Unlock & Read' : 'Read article'} <span aria-hidden="true">→</span>
+                  ${isProtected ? (isAdmin ? 'Read article (Admin)' : 'Unlock & Read') : 'Read article'} <span aria-hidden="true">→</span>
                 </a>
               </article>
             `;
@@ -328,7 +336,7 @@ const formatDate = (date: Date) =>
             let linksMarkup = '';
 
             if (parsedRes.isProtected) {
-              const isUnlocked = sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
+              const isUnlocked = isAdmin || sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
               if (isUnlocked && parsedRes.files.length > 0) {
                 if (parsedRes.files.length > 1) {
                   linksMarkup = `
@@ -339,6 +347,7 @@ const formatDate = (date: Date) =>
                           <span style="font-size: 0.75rem; color: var(--muted);">${f.size ? escapeHtml(f.size) + ' ↗' : '↗'}</span>
                         </a>
                       `).join('')}
+                      ${isAdmin ? `<div style="margin-top: 0.35rem; font-size: 0.72rem; color: #16a34a; font-weight: 600;">🔓 Unlocked for Admin · Password: <code style="background:rgba(0,0,0,0.06);padding:1px 4px;border-radius:3px;">${escapeHtml(parsedRes.password || '')}</code></div>` : ''}
                     </div>
                   `;
                 } else {
@@ -347,6 +356,7 @@ const formatDate = (date: Date) =>
                     <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read">
                       ${escapeHtml(normalizeFileTitle(f.title))} <span aria-hidden="true">↗</span>
                     </a>
+                    ${isAdmin ? `<div style="margin-top: 0.35rem; font-size: 0.72rem; color: #16a34a; font-weight: 600;">🔓 Unlocked for Admin · Password: <code style="background:rgba(0,0,0,0.06);padding:1px 4px;border-radius:3px;">${escapeHtml(parsedRes.password || '')}</code></div>` : ''}
                   `;
                 }
               } else {
@@ -387,7 +397,7 @@ const formatDate = (date: Date) =>
                 <div class="listing-meta" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
                   <span class="listing-category">${escapeHtml(categoryName)}</span>
                   <div style="display: flex; align-items: center; gap: 0.4rem;">
-                    ${parsedRes.isProtected ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
+                    ${parsedRes.isProtected ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; background: ${isAdmin ? 'rgba(22, 163, 74, 0.12)' : 'rgba(217, 119, 6, 0.12)'}; color: ${isAdmin ? '#15803d' : '#b45309'}; border: 1px solid ${isAdmin ? 'rgba(22, 163, 74, 0.25)' : 'rgba(217, 119, 6, 0.25)'}; border-radius: 9999px;">${isAdmin ? '🔓 Admin Access' : '🔒 Protected'}</span>` : ''}
                     ${item.file_size ? `<span>${escapeHtml(item.file_size)}</span>` : `<span>${escapeHtml(date)}</span>`}
                   </div>
                 </div>

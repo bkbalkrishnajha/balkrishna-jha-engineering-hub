@@ -93,11 +93,19 @@ const formatDate = (date: Date) =>
 
   if (grid) {
     const loadPosts = async () => {
-      const { data, error } = await supabase
+      const { data: sessionData } = await supabase.auth.getSession();
+      const isAdmin = Boolean(sessionData?.session);
+
+      let query = supabase
         .from('posts')
         .select('*')
-        .eq('is_published', true)
         .order('created_at', { ascending: false });
+
+      if (!isAdmin) {
+        query = query.eq('is_published', true);
+      }
+
+      const { data, error } = await query;
 
       if (!error && data && data.length > 0) {
         grid.style.display = 'grid';
@@ -126,7 +134,7 @@ const formatDate = (date: Date) =>
                   <span class="listing-category">${escapeHtml(post.category || 'Civil Engineering')}</span>
                   <span>${escapeHtml(date)}</span>
                 </div>
-                ${isProtected ? `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 0.725rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
+                ${isProtected ? `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 0.725rem; font-weight: 600; background: ${isAdmin ? 'rgba(22, 163, 74, 0.12)' : 'rgba(217, 119, 6, 0.12)'}; color: ${isAdmin ? '#15803d' : '#b45309'}; border: 1px solid ${isAdmin ? 'rgba(22, 163, 74, 0.25)' : 'rgba(217, 119, 6, 0.25)'}; border-radius: 9999px;">${isAdmin ? '🔓 Admin Access' : '🔒 Protected'}</span>` : ''}
               </div>
               <h2>
                 <a href="${postUrl}" style="color: inherit; text-decoration: none;">
@@ -135,7 +143,7 @@ const formatDate = (date: Date) =>
               </h2>
               ${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}
               <a href="${postUrl}" class="listing-read">
-                ${isProtected ? 'Unlock & Read' : 'Read article'} <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+                ${isProtected ? (isAdmin ? 'Read article (Admin)' : 'Unlock & Read') : 'Read article'} <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
               </a>
             </article>
           `;
