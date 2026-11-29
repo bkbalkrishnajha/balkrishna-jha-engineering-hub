@@ -105,6 +105,8 @@ const formatDate = (date: Date) =>
         grid.innerHTML = data.map((post: any) => {
           const date = post.created_at ? new Date(post.created_at).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
           
+          const isProtected = (Array.isArray(post.tags) && post.tags.includes('protected')) ||
+            (typeof post.content === 'string' && post.content.trim().startsWith('{"protected":true'));
           const postUrl = `/blog/post/?slug=${encodeURIComponent(post.slug || post.id)}`;
           const safeCover = sanitizeUrl(post.cover_image);
           return `
@@ -119,9 +121,12 @@ const formatDate = (date: Date) =>
                   />
                 </a>
               ` : ''}
-              <div class="listing-meta">
-                <span class="listing-category">${escapeHtml(post.category || 'Civil Engineering')}</span>
-                <span>${escapeHtml(date)}</span>
+              <div class="listing-meta" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                  <span class="listing-category">${escapeHtml(post.category || 'Civil Engineering')}</span>
+                  <span>${escapeHtml(date)}</span>
+                </div>
+                ${isProtected ? `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 0.725rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
               </div>
               <h2>
                 <a href="${postUrl}" style="color: inherit; text-decoration: none;">
@@ -130,7 +135,7 @@ const formatDate = (date: Date) =>
               </h2>
               ${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}
               <a href="${postUrl}" class="listing-read">
-                Read article <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+                ${isProtected ? 'Unlock & Read' : 'Read article'} <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
               </a>
             </article>
           `;

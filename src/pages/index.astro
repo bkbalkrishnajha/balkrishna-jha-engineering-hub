@@ -179,23 +179,38 @@ const formatDate = (date: Date) =>
       return '';
     }
 
-    function extractFiles(item: any): { title: string; url: string; size?: string }[] {
-      if (item.files && Array.isArray(item.files) && item.files.length > 0) {
-        return item.files;
-      }
+    function parseResourceData(item: any): { isProtected: boolean; password?: string; files: { title: string; url: string; size?: string }[] } {
+      if (!item) return { isProtected: false, files: [] };
+
       if (item.file_url && typeof item.file_url === 'string') {
+        const trimmed = item.file_url.trim();
+        if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed && typeof parsed === 'object' && parsed.protected === true) {
+              const files = Array.isArray(parsed.files) ? parsed.files : [];
+              return { isProtected: true, password: parsed.password || '', files };
+            }
+          } catch (e) {}
+        }
+      }
+
+      let files: { title: string; url: string; size?: string }[] = [];
+      if (item.files && Array.isArray(item.files) && item.files.length > 0) {
+        files = item.files;
+      } else if (item.file_url && typeof item.file_url === 'string') {
         const trimmed = item.file_url.trim();
         if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
           try {
             const parsed = JSON.parse(trimmed);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            if (Array.isArray(parsed) && parsed.length > 0) files = parsed;
           } catch (e) {}
         }
-        if (item.file_url) {
-          return [{ title: 'Download / View Resource', url: item.file_url, size: item.file_size || '' }];
+        if (files.length === 0 && item.file_url) {
+          files = [{ title: 'Download / View Resource', url: item.file_url, size: item.file_size || '' }];
         }
       }
-      return [];
+      return { isProtected: false, files };
     }
 
     // Live Blog Posts Fetcher
@@ -216,6 +231,8 @@ const formatDate = (date: Date) =>
           homePostsGrid.style.display = 'grid';
           homePostsGrid.innerHTML = data.map((post: any) => {
             const date = post.created_at ? new Date(post.created_at).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+            const isProtected = (Array.isArray(post.tags) && post.tags.includes('protected')) ||
+              (typeof post.content === 'string' && post.content.trim().startsWith('{"protected":true'));
             const postUrl = `/blog/post/?slug=${encodeURIComponent(post.slug || post.id)}`;
             const safeCover = sanitizeUrl(post.cover_image);
             return `
@@ -230,9 +247,12 @@ const formatDate = (date: Date) =>
                     />
                   </a>
                 ` : ''}
-                <div class="listing-meta">
-                  <span class="listing-category">${escapeHtml(post.category || 'Civil Engineering')}</span>
-                  <span>${escapeHtml(date)}</span>
+                <div class="listing-meta" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem;">
+                  <div style="display: flex; align-items: center; gap: 0.4rem;">
+                    <span class="listing-category">${escapeHtml(post.category || 'Civil Engineering')}</span>
+                    <span>${escapeHtml(date)}</span>
+                  </div>
+                  ${isProtected ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
                 </div>
                 <h3>
                   <a href="${postUrl}" style="color: inherit; text-decoration: none;">
@@ -241,7 +261,7 @@ const formatDate = (date: Date) =>
                 </h3>
                 ${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}
                 <a href="${postUrl}" class="listing-read">
-                  Read article <span aria-hidden="true">→</span>
+                  ${isProtected ? 'Unlock & Read' : 'Read article'} <span aria-hidden="true">→</span>
                 </a>
               </article>
             `;
@@ -260,10 +280,15 @@ const formatDate = (date: Date) =>
 
     if (homeResourcesGrid) {
       const loadHomeResources = async () => {
-        const { data, error } = await supabase
-          .from('resources')
-          .select('*')
-          .eq('is_published', true)
+        const { data: sessionData } = await supabase.auth.getSession();
+        const isAdmin = Boolean(sessionData?.session);
+
+        let query = supabase.from('resources').select('*');
+        if (!isAdmin) {
+          query = query.eq('is_published', true);
+        }
+
+        const { data, error } = await query
           .order('created_at', { ascending: false })
           .limit(3);
 
@@ -283,13 +308,20 @@ const formatDate = (date: Date) =>
               ? new Date(item.created_at).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' })
               : '';
 
-            const filesList = extractFiles(item);
+            const parsedRes = parseResourceData(item);
+            const isUnlocked = !parsedRes.isProtected || isAdmin || sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
 
             let linksMarkup = '';
-            if (filesList.length > 1) {
+            if (parsedRes.isProtected && !isUnlocked) {
+              linksMarkup = `
+                <a href="/resources/" class="listing-read" style="display: inline-flex; align-items: center; gap: 4px; color: var(--blue);">
+                  🔑 Enter password to unlock <span aria-hidden="true">→</span>
+                </a>
+              `;
+            } else if (parsedRes.files.length > 1) {
               linksMarkup = `
                 <div class="resource-files-links" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem;">
-                  ${filesList.map((f: any) => `
+                  ${parsedRes.files.map((f: any) => `
                     <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read" style="display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.65rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; font-size: 0.825rem; text-decoration: none;">
                       <span>📄 ${escapeHtml(f.title || 'Download File')}</span>
                       <span style="font-size: 0.75rem; color: var(--muted);">${f.size ? escapeHtml(f.size) + ' ↗' : '↗'}</span>
@@ -297,8 +329,8 @@ const formatDate = (date: Date) =>
                   `).join('')}
                 </div>
               `;
-            } else if (filesList.length === 1) {
-              const f = filesList[0];
+            } else if (parsedRes.files.length === 1) {
+              const f = parsedRes.files[0];
               linksMarkup = `
                 <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read">
                   ${escapeHtml(f.title || 'Download / View Resource')} <span aria-hidden="true">↗</span>
@@ -314,9 +346,12 @@ const formatDate = (date: Date) =>
 
             return `
               <article class="listing-card">
-                <div class="listing-meta">
+                <div class="listing-meta" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
                   <span class="listing-category">${escapeHtml(categoryName)}</span>
-                  ${item.file_size ? `<span>${escapeHtml(item.file_size)}</span>` : `<span>${escapeHtml(date)}</span>`}
+                  <div style="display: flex; align-items: center; gap: 0.4rem;">
+                    ${parsedRes.isProtected ? `<span style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; font-size: 0.72rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
+                    ${item.file_size ? `<span>${escapeHtml(item.file_size)}</span>` : `<span>${escapeHtml(date)}</span>`}
+                  </div>
                 </div>
                 <h3>${escapeHtml(item.title)}</h3>
                 ${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}

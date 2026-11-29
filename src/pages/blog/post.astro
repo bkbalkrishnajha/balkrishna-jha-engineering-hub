@@ -60,6 +60,25 @@ import Icon from '@components/Icon.astro';
 
         <hr style="border: 0; border-top: 1px solid var(--line); margin: 2rem 0;" />
 
+        <!-- Admin Preview Notice -->
+        <div id="admin-preview-notice" style="display: none; margin-bottom: 2rem; padding: 0.85rem 1.25rem; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; color: #92400e; font-size: 0.9rem; font-weight: 500;">
+          🔒 <strong>Admin Preview:</strong> This article is unpublished (Admin Only). It is hidden from the public website and visible here because you are logged into the Admin session.
+        </div>
+
+        <!-- Password Lock Card -->
+        <div id="post-lock-card" style="display: none; margin: 2rem 0; padding: 2.75rem 1.5rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 14px; text-align: center;">
+          <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">🔑</div>
+          <h3 style="margin-bottom: 0.5rem; font-size: 1.35rem;">Password Protected Article</h3>
+          <p style="color: var(--muted); max-width: 440px; margin: 0 auto 1.5rem; font-size: 0.95rem; line-height: 1.5;">
+            This article is private and requires an access password to view.
+          </p>
+          <form id="post-unlock-form" style="display: flex; gap: 0.6rem; justify-content: center; max-width: 360px; margin: 0 auto; flex-wrap: wrap;">
+            <input type="password" id="post-unlock-password" placeholder="Enter article password" required style="flex: 1; min-width: 180px; padding: 0.65rem 0.9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 0.95rem;" autocomplete="current-password" />
+            <button type="submit" class="button button--primary" style="padding: 0.65rem 1.25rem; font-size: 0.9rem;">Unlock</button>
+          </form>
+          <div id="post-unlock-error" style="color: #ef4444; font-size: 0.85rem; margin-top: 0.85rem; display: none;">Incorrect password. Please verify and try again.</div>
+        </div>
+
         <!-- Formatted Markdown Content -->
         <div id="post-body" class="prose" style="font-size: 1.05rem; line-height: 1.8;"></div>
 
@@ -286,10 +305,36 @@ import Icon from '@components/Icon.astro';
     return escaped;
   }
 
+  function parsePostData(item: any): { isProtected: boolean; password?: string; content: string } {
+    if (!item || !item.content) return { isProtected: false, content: '' };
+    try {
+      const parsed = JSON.parse(item.content);
+      if (parsed && typeof parsed === 'object' && parsed.protected === true) {
+        return {
+          isProtected: true,
+          password: parsed.password || '',
+          content: parsed.markdown || ''
+        };
+      }
+    } catch (e) {}
+
+    return {
+      isProtected: Array.isArray(item.tags) && item.tags.includes('protected'),
+      password: '',
+      content: item.content || ''
+    };
+  }
+
   async function initPost() {
     const loadingEl = document.getElementById('post-loading')!;
     const errorEl = document.getElementById('post-error')!;
     const articleEl = document.getElementById('post-article')!;
+    const adminNoticeEl = document.getElementById('admin-preview-notice')!;
+    const lockCard = document.getElementById('post-lock-card')!;
+    const unlockForm = document.getElementById('post-unlock-form') as HTMLFormElement;
+    const unlockPasswordInput = document.getElementById('post-unlock-password') as HTMLInputElement;
+    const unlockErrorEl = document.getElementById('post-unlock-error')!;
+    const bodyEl = document.getElementById('post-body')!;
 
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -302,7 +347,15 @@ import Icon from '@components/Icon.astro';
     }
 
     try {
-      let query = supabase.from('posts').select('*').eq('is_published', true);
+      // Check if user has an active admin session
+      const { data: sessionData } = await supabase.auth.getSession();
+      const isAdmin = Boolean(sessionData?.session);
+
+      // Build query. If admin, allow fetching unpublished (admin only) posts too.
+      let query = supabase.from('posts').select('*');
+      if (!isAdmin) {
+        query = query.eq('is_published', true);
+      }
 
       if (slug) {
         query = query.eq('slug', slug);
@@ -316,6 +369,11 @@ import Icon from '@components/Icon.astro';
         loadingEl.style.display = 'none';
         errorEl.style.display = 'block';
         return;
+      }
+
+      // If unpublished and admin, display admin banner
+      if (data.is_published === false) {
+        adminNoticeEl.style.display = 'block';
       }
 
       // Update Page Title
@@ -346,9 +404,34 @@ import Icon from '@components/Icon.astro';
         coverWrap.style.display = 'block';
       }
 
-      // Render formatted body
-      const bodyEl = document.getElementById('post-body')!;
-      bodyEl.innerHTML = renderMarkdown(data.content || '');
+      // Access control & content display
+      const parsed = parsePostData(data);
+      const isAlreadyUnlocked = !parsed.isProtected || isAdmin || sessionStorage.getItem(`post_unlocked_${data.id}`) === 'true';
+
+      if (isAlreadyUnlocked) {
+        bodyEl.innerHTML = renderMarkdown(parsed.content || '');
+        bodyEl.style.display = 'block';
+        lockCard.style.display = 'none';
+      } else {
+        bodyEl.style.display = 'none';
+        lockCard.style.display = 'block';
+
+        unlockForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const entered = unlockPasswordInput.value.trim();
+          if (entered === (parsed.password || '')) {
+            sessionStorage.setItem(`post_unlocked_${data.id}`, 'true');
+            unlockErrorEl.style.display = 'none';
+            lockCard.style.display = 'none';
+            bodyEl.innerHTML = renderMarkdown(parsed.content || '');
+            bodyEl.style.display = 'block';
+          } else {
+            unlockErrorEl.style.display = 'block';
+            unlockPasswordInput.focus();
+            unlockPasswordInput.select();
+          }
+        });
+      }
 
       // Setup Share button
       const shareBtn = document.getElementById('share-btn');

@@ -140,12 +140,21 @@ import Container from '@components/Container.astro';
                   </select>
                 </div>
                 <div class="form-group flex-1">
-                  <label for="resource-visibility">Visibility / Access *</label>
+                  <label for="resource-visibility">Visibility / Access Level *</label>
                   <select id="resource-visibility" class="admin-input">
-                    <option value="public">🌐 Public (Visible on website)</option>
+                    <option value="public">🌐 Public (Accessible to everyone)</option>
+                    <option value="password">🔑 Password Protected (Access with password)</option>
                     <option value="admin_only">🔒 Admin Only (Hidden from public website)</option>
                   </select>
                 </div>
+              </div>
+
+              <div class="form-group" id="resource-password-group" style="display: none;">
+                <label for="resource-password">Access Password *</label>
+                <input type="text" id="resource-password" class="admin-input" placeholder="Set password for this resource" autocomplete="off" />
+                <small class="text-muted" style="display: block; margin-top: 0.35rem; font-size: 0.8rem;">
+                  Visitors on the public site will be prompted to enter this password to unlock and download the files.
+                </small>
               </div>
 
               <div class="form-group">
@@ -292,12 +301,21 @@ import Container from '@components/Container.astro';
                   <input type="text" id="post-cover" class="admin-input" />
                 </div>
                 <div class="form-group flex-1">
-                  <label for="post-status">Visibility / Access *</label>
+                  <label for="post-status">Visibility / Access Level *</label>
                   <select id="post-status" class="admin-input">
-                    <option value="public">🌐 Public (Visible on website)</option>
-                    <option value="admin_only">🔒 Admin Only (Hidden from public website)</option>
+                    <option value="public">🌐 Public (Accessible to everyone)</option>
+                    <option value="password">🔑 Password Protected (Access with password)</option>
+                    <option value="admin_only">🔒 Admin Only (Draft / Hidden from public website)</option>
                   </select>
                 </div>
+              </div>
+
+              <div class="form-group" id="post-password-group" style="display: none;">
+                <label for="post-password">Access Password *</label>
+                <input type="text" id="post-password" class="admin-input" placeholder="Set password for this post" autocomplete="off" />
+                <small class="text-muted" style="display: block; margin-top: 0.35rem; font-size: 0.8rem;">
+                  Visitors on the public site will be prompted to enter this password to view the article content.
+                </small>
               </div>
 
               <div class="form-group">
@@ -962,14 +980,27 @@ import Container from '@components/Container.astro';
   }
 
   .badge--admin, .badge--draft {
+    background: rgba(239, 68, 68, 0.16);
+    color: #b91c1c;
+    border: 1.5px solid rgba(239, 68, 68, 0.45);
+    font-weight: 700;
+  }
+
+  :root[data-theme='dark'] .badge--admin,
+  :root[data-theme='dark'] .badge--draft {
+    background: rgba(239, 68, 68, 0.22);
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.5);
+  }
+
+  .badge--protected {
     background: rgba(245, 158, 11, 0.16);
     color: #b45309;
     border: 1.5px solid rgba(245, 158, 11, 0.45);
     font-weight: 700;
   }
 
-  :root[data-theme='dark'] .badge--admin,
-  :root[data-theme='dark'] .badge--draft {
+  :root[data-theme='dark'] .badge--protected {
     background: rgba(245, 158, 11, 0.22);
     color: #fbbf24;
     border-color: rgba(251, 191, 36, 0.5);
@@ -1420,24 +1451,50 @@ import Container from '@components/Container.astro';
   const resContainer = document.getElementById('resources-list-container')!;
   const resFilesContainer = document.getElementById('resource-files-container')!;
   const addResFileRowBtn = document.getElementById('add-resource-file-row-btn');
+  const resVisibilitySelect = document.getElementById('resource-visibility') as HTMLSelectElement;
+  const resPasswordGroup = document.getElementById('resource-password-group')!;
+  const resPasswordInput = document.getElementById('resource-password') as HTMLInputElement;
 
-  function extractFiles(item: any): { title: string; url: string; size: string }[] {
+  resVisibilitySelect?.addEventListener('change', () => {
+    if (resVisibilitySelect.value === 'password') {
+      resPasswordGroup.style.display = 'block';
+      resPasswordInput.focus();
+    } else {
+      resPasswordGroup.style.display = 'none';
+      resPasswordInput.value = '';
+    }
+  });
+
+  function parseResourceData(item: any): { isProtected: boolean; password?: string; files: { title: string; url: string; size: string }[] } {
+    if (!item) return { isProtected: false, files: [] };
     if (item.files && Array.isArray(item.files) && item.files.length > 0) {
-      return item.files;
+      return { isProtected: false, files: item.files };
     }
     if (item.file_url && typeof item.file_url === 'string') {
       const trimmed = item.file_url.trim();
+      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed.protected) {
+            return {
+              isProtected: true,
+              password: parsed.password || '',
+              files: Array.isArray(parsed.files) ? parsed.files : []
+            };
+          }
+        } catch (e) {}
+      }
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
           const parsed = JSON.parse(trimmed);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) return { isProtected: false, files: parsed };
         } catch (e) {}
       }
       if (item.file_url) {
-        return [{ title: 'Download File', url: item.file_url, size: item.file_size || '' }];
+        return { isProtected: false, files: [{ title: 'Download File', url: item.file_url, size: item.file_size || '' }] };
       }
     }
-    return [];
+    return { isProtected: false, files: [] };
   }
 
   function addResourceFileRow(file: { title?: string; url?: string; size?: string } = {}) {
@@ -1468,7 +1525,9 @@ import Container from '@components/Container.astro';
     resFilesContainer.replaceChildren();
     addResourceFileRow();
     (document.getElementById('resource-id') as HTMLInputElement).value = '';
-    (document.getElementById('resource-visibility') as HTMLSelectElement).value = 'public';
+    resVisibilitySelect.value = 'public';
+    resPasswordGroup.style.display = 'none';
+    resPasswordInput.value = '';
     document.getElementById('resource-form-title')!.textContent = 'Add New Resource';
     resFormCard.style.display = resFormCard.style.display === 'none' ? 'block' : 'none';
   });
@@ -1480,11 +1539,17 @@ import Container from '@components/Container.astro';
   resForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = (document.getElementById('resource-id') as HTMLInputElement).value;
-    const title = (document.getElementById('resource-title') as HTMLInputElement).value;
+    const title = (document.getElementById('resource-title') as HTMLInputElement).value.trim();
     const category = (document.getElementById('resource-category') as HTMLSelectElement).value;
-    const visibility = (document.getElementById('resource-visibility') as HTMLSelectElement).value;
-    const description = (document.getElementById('resource-description') as HTMLTextAreaElement).value;
-    const is_published = visibility === 'public';
+    const visibility = resVisibilitySelect.value;
+    const resPassword = resPasswordInput.value.trim();
+    const description = (document.getElementById('resource-description') as HTMLTextAreaElement).value.trim();
+
+    if (visibility === 'password' && !resPassword) {
+      showFeedback('Please set an access password for this protected resource.', true);
+      resPasswordInput.focus();
+      return;
+    }
 
     const rows = resFilesContainer.querySelectorAll<HTMLElement>('.multi-file-row');
     const files: { title: string; url: string; size: string }[] = [];
@@ -1497,8 +1562,23 @@ import Container from '@components/Container.astro';
       }
     });
 
-    const serializedUrl = files.length > 1 ? JSON.stringify(files) : (files[0]?.url || '');
-    const serializedSize = files.length > 1 ? `${files.length} files attached` : (files[0]?.size || '');
+    let serializedUrl: string;
+    let serializedSize: string;
+    let is_published: boolean;
+
+    if (visibility === 'password') {
+      serializedUrl = JSON.stringify({ protected: true, password: resPassword, files });
+      serializedSize = `🔒 Password Protected${files.length > 1 ? ` · ${files.length} files` : ''}`;
+      is_published = true;
+    } else if (visibility === 'admin_only') {
+      serializedUrl = files.length > 1 ? JSON.stringify(files) : (files[0]?.url || '');
+      serializedSize = files.length > 1 ? `${files.length} files attached` : (files[0]?.size || '');
+      is_published = false;
+    } else {
+      serializedUrl = files.length > 1 ? JSON.stringify(files) : (files[0]?.url || '');
+      serializedSize = files.length > 1 ? `${files.length} files attached` : (files[0]?.size || '');
+      is_published = true;
+    }
 
     const payload: any = {
       title,
@@ -1551,9 +1631,9 @@ import Container from '@components/Container.astro';
       <table class="admin-table">
         <thead>
           <tr>
-            <th style="width: 40%;">Title & Description</th>
-            <th style="width: 16%;">Category</th>
-            <th style="width: 14%;">Visibility</th>
+            <th style="width: 38%;">Title & Description</th>
+            <th style="width: 15%;">Category</th>
+            <th style="width: 17%;">Access / Visibility</th>
             <th style="width: 16%;">Files / Links</th>
             <th style="width: 14%; text-align: right;">Actions</th>
           </tr>
@@ -1562,7 +1642,8 @@ import Container from '@components/Container.astro';
     `;
 
     data.forEach((item: any) => {
-      const files = extractFiles(item);
+      const parsedRes = parseResourceData(item);
+      const files = parsedRes.files;
       let fileDisplay = '<span class="cell-sub-desc">No files</span>';
       if (files.length > 1) {
         fileDisplay = `<span class="badge badge--public">${files.length} files attached</span>`;
@@ -1579,10 +1660,14 @@ import Container from '@components/Container.astro';
       };
       const catName = categoryLabels[item.category] || item.category;
 
-      const isPublic = item.is_published !== false;
-      const visibilityBadge = isPublic
-        ? '<span class="badge badge--public">🌐 Public</span>'
-        : '<span class="badge badge--admin">🔒 Admin Only</span>';
+      let visibilityBadge = '';
+      if (parsedRes.isProtected) {
+        visibilityBadge = `<span class="badge badge--protected" title="Password: ${escapeHtml(parsedRes.password || '')}">🔑 Protected <code style="font-size:0.75rem;padding:1px 4px;background:rgba(0,0,0,0.06);border-radius:3px;">${escapeHtml(parsedRes.password || '')}</code></span>`;
+      } else if (item.is_published === false) {
+        visibilityBadge = '<span class="badge badge--admin">🔒 Admin Only</span>';
+      } else {
+        visibilityBadge = '<span class="badge badge--public">🌐 Public</span>';
+      }
 
       html += `
         <tr>
@@ -1615,11 +1700,25 @@ import Container from '@components/Container.astro';
       (document.getElementById('resource-id') as HTMLInputElement).value = data.id;
       (document.getElementById('resource-title') as HTMLInputElement).value = data.title;
       (document.getElementById('resource-category') as HTMLSelectElement).value = data.category;
-      (document.getElementById('resource-visibility') as HTMLSelectElement).value = data.is_published === false ? 'admin_only' : 'public';
       (document.getElementById('resource-description') as HTMLTextAreaElement).value = data.description || '';
       
+      const parsedRes = parseResourceData(data);
+      if (parsedRes.isProtected) {
+        resVisibilitySelect.value = 'password';
+        resPasswordGroup.style.display = 'block';
+        resPasswordInput.value = parsedRes.password || '';
+      } else if (data.is_published === false) {
+        resVisibilitySelect.value = 'admin_only';
+        resPasswordGroup.style.display = 'none';
+        resPasswordInput.value = '';
+      } else {
+        resVisibilitySelect.value = 'public';
+        resPasswordGroup.style.display = 'none';
+        resPasswordInput.value = '';
+      }
+
       resFilesContainer.replaceChildren();
-      const files = extractFiles(data);
+      const files = parsedRes.files;
       if (files.length > 0) {
         files.forEach((f: any) => addResourceFileRow(f));
       } else {
@@ -1782,11 +1881,46 @@ import Container from '@components/Container.astro';
   const postForm = document.getElementById('post-form') as HTMLFormElement;
   const postsContainer = document.getElementById('posts-list-container')!;
 
+  const postStatusSelect = document.getElementById('post-status') as HTMLSelectElement;
+  const postPasswordGroup = document.getElementById('post-password-group') as HTMLElement;
+  const postPasswordInput = document.getElementById('post-password') as HTMLInputElement;
+
+  postStatusSelect?.addEventListener('change', () => {
+    if (postStatusSelect.value === 'password') {
+      postPasswordGroup.style.display = 'block';
+      postPasswordInput.focus();
+    } else {
+      postPasswordGroup.style.display = 'none';
+    }
+  });
+
+  function parsePostData(item: any): { isProtected: boolean; password?: string; content: string } {
+    if (!item || !item.content) return { isProtected: false, content: '' };
+    try {
+      const parsed = JSON.parse(item.content);
+      if (parsed && typeof parsed === 'object' && parsed.protected === true) {
+        return {
+          isProtected: true,
+          password: parsed.password || '',
+          content: parsed.markdown || ''
+        };
+      }
+    } catch (e) {}
+
+    return {
+      isProtected: Array.isArray(item.tags) && item.tags.includes('protected'),
+      password: '',
+      content: item.content || ''
+    };
+  }
+
   togglePostFormBtn?.addEventListener('click', () => {
     postForm.reset();
     (document.getElementById('post-id') as HTMLInputElement).value = '';
     (document.getElementById('post-cover') as HTMLInputElement).value = '';
-    (document.getElementById('post-status') as HTMLSelectElement).value = 'public';
+    postStatusSelect.value = 'public';
+    postPasswordGroup.style.display = 'none';
+    postPasswordInput.value = '';
     document.getElementById('post-form-title')!.textContent = 'Write Blog Post';
     postFormCard.style.display = postFormCard.style.display === 'none' ? 'block' : 'none';
   });
@@ -1830,12 +1964,45 @@ import Container from '@components/Container.astro';
     const slug = (document.getElementById('post-slug') as HTMLInputElement).value;
     const category = (document.getElementById('post-category') as HTMLInputElement).value || 'Civil Engineering';
     const cover_image = (document.getElementById('post-cover') as HTMLInputElement).value.trim();
-    const status = (document.getElementById('post-status') as HTMLSelectElement).value;
+    const status = postStatusSelect.value;
+    const postPassword = postPasswordInput.value.trim();
     const excerpt = (document.getElementById('post-excerpt') as HTMLTextAreaElement).value;
     const content = (document.getElementById('post-content') as HTMLTextAreaElement).value;
 
-    const is_published = status === 'public' || status === 'published';
-    const payload = { title, slug, category, cover_image, is_published, excerpt, content };
+    if (status === 'password' && !postPassword) {
+      showFeedback('Please provide an access password for this protected post.', true);
+      postPasswordInput.focus();
+      return;
+    }
+
+    let contentToSave = content;
+    let tagsToSave: string[] = [];
+    let is_published = true;
+
+    if (status === 'password') {
+      contentToSave = JSON.stringify({ protected: true, password: postPassword, markdown: content });
+      tagsToSave = ['protected'];
+      is_published = true;
+    } else if (status === 'admin_only') {
+      contentToSave = content;
+      tagsToSave = [];
+      is_published = false;
+    } else {
+      contentToSave = content;
+      tagsToSave = [];
+      is_published = true;
+    }
+
+    const payload: any = {
+      title,
+      slug,
+      category,
+      cover_image,
+      is_published,
+      excerpt,
+      content: contentToSave,
+      tags: tagsToSave
+    };
 
     let res;
     if (id) {
@@ -1873,8 +2040,8 @@ import Container from '@components/Container.astro';
         <thead>
           <tr>
             <th style="width: 44%;">Article Title & Slug</th>
-            <th style="width: 22%;">Category</th>
-            <th style="width: 18%;">Visibility</th>
+            <th style="width: 20%;">Category</th>
+            <th style="width: 20%;">Access / Visibility</th>
             <th style="width: 16%; text-align: right;">Actions</th>
           </tr>
         </thead>
@@ -1882,10 +2049,15 @@ import Container from '@components/Container.astro';
     `;
 
     data.forEach((p: any) => {
-      const isPublic = p.is_published === true;
-      const visibilityBadge = isPublic
-        ? '<span class="badge badge--public">🌐 Public</span>'
-        : '<span class="badge badge--admin">🔒 Admin Only</span>';
+      const parsed = parsePostData(p);
+      let visibilityBadge = '';
+      if (parsed.isProtected) {
+        visibilityBadge = `<span class="badge badge--protected" title="Password: ${escapeHtml(parsed.password || '')}">🔑 Protected <code style="font-size:0.75rem;padding:1px 4px;background:rgba(0,0,0,0.06);border-radius:3px;">${escapeHtml(parsed.password || '')}</code></span>`;
+      } else if (p.is_published === false) {
+        visibilityBadge = '<span class="badge badge--admin">🔒 Admin Only</span>';
+      } else {
+        visibilityBadge = '<span class="badge badge--public">🌐 Public</span>';
+      }
 
       html += `
         <tr>
@@ -1914,14 +2086,29 @@ import Container from '@components/Container.astro';
   (window as any).editPost = async (id: string) => {
     const { data } = await supabase.from('posts').select('*').eq('id', id).single();
     if (data) {
+      const parsed = parsePostData(data);
       (document.getElementById('post-id') as HTMLInputElement).value = data.id;
       (document.getElementById('post-title') as HTMLInputElement).value = data.title;
       (document.getElementById('post-slug') as HTMLInputElement).value = data.slug;
       (document.getElementById('post-category') as HTMLInputElement).value = data.category || 'Civil Engineering';
       (document.getElementById('post-cover') as HTMLInputElement).value = data.cover_image || '';
-      (document.getElementById('post-status') as HTMLSelectElement).value = data.is_published ? 'public' : 'admin_only';
       (document.getElementById('post-excerpt') as HTMLTextAreaElement).value = data.excerpt || '';
-      (document.getElementById('post-content') as HTMLTextAreaElement).value = data.content || '';
+      (document.getElementById('post-content') as HTMLTextAreaElement).value = parsed.content;
+
+      if (parsed.isProtected) {
+        postStatusSelect.value = 'password';
+        postPasswordGroup.style.display = 'block';
+        postPasswordInput.value = parsed.password || '';
+      } else if (data.is_published === false) {
+        postStatusSelect.value = 'admin_only';
+        postPasswordGroup.style.display = 'none';
+        postPasswordInput.value = '';
+      } else {
+        postStatusSelect.value = 'public';
+        postPasswordGroup.style.display = 'none';
+        postPasswordInput.value = '';
+      }
+
       document.getElementById('post-form-title')!.textContent = 'Edit Post';
       postFormCard.style.display = 'block';
       window.scrollTo({ top: postFormCard.offsetTop - 50, behavior: 'smooth' });
