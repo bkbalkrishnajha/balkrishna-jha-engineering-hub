@@ -129,6 +129,15 @@ const sections = [
     return '';
   }
 
+  function normalizeFileTitle(title?: string): string {
+    if (!title) return 'View File';
+    const trimmed = title.trim();
+    if (!trimmed || /^download\s*(file|document|\/\s*view\s*resource)?$/i.test(trimmed) || trimmed.toLowerCase() === 'download') {
+      return 'View File';
+    }
+    return trimmed;
+  }
+
   function parseResourceData(item: any): { isProtected: boolean; password?: string; files: { title: string; url: string; size?: string }[] } {
     if (!item) return { isProtected: false, files: [] };
 
@@ -139,7 +148,7 @@ const sections = [
           const parsed = JSON.parse(trimmed);
           if (parsed && typeof parsed === 'object' && parsed.protected === true) {
             const files = Array.isArray(parsed.files) ? parsed.files : [];
-            return { isProtected: true, password: parsed.password || '', files };
+            return { isProtected: true, password: parsed.password || '', files: files.map((f: any) => ({ ...f, title: normalizeFileTitle(f.title) })) };
           }
         } catch (e) {}
       }
@@ -147,17 +156,19 @@ const sections = [
 
     let files: { title: string; url: string; size?: string }[] = [];
     if (item.files && Array.isArray(item.files) && item.files.length > 0) {
-      files = item.files;
+      files = item.files.map((f: any) => ({ ...f, title: normalizeFileTitle(f.title) }));
     } else if (item.file_url && typeof item.file_url === 'string') {
       const trimmed = item.file_url.trim();
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
           const parsed = JSON.parse(trimmed);
-          if (Array.isArray(parsed) && parsed.length > 0) files = parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            files = parsed.map((f: any) => ({ ...f, title: normalizeFileTitle(f.title) }));
+          }
         } catch (e) {}
       }
       if (files.length === 0 && item.file_url) {
-        files = [{ title: 'Download / View Resource', url: item.file_url, size: item.file_size || '' }];
+        files = [{ title: 'View File', url: item.file_url, size: item.file_size || '' }];
       }
     }
     return { isProtected: false, files };
@@ -169,7 +180,7 @@ const sections = [
         <div class="resource-files-links" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem;">
           ${files.map((f: any) => `
             <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read" style="display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.65rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; font-size: 0.825rem; text-decoration: none;">
-              <span>📄 ${escapeHtml(f.title || 'Download File')}</span>
+              <span>📄 ${escapeHtml(normalizeFileTitle(f.title))}</span>
               <span style="font-size: 0.75rem; color: var(--muted);">${f.size ? escapeHtml(f.size) + ' ↗' : '↗'}</span>
             </a>
           `).join('')}
@@ -179,7 +190,7 @@ const sections = [
       const f = files[0];
       return `
         <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read">
-          ${escapeHtml(f.title || 'Download / View Resource')} <span aria-hidden="true">↗</span>
+          ${escapeHtml(normalizeFileTitle(f.title))} <span aria-hidden="true">↗</span>
         </a>
       `;
     }
@@ -216,7 +227,11 @@ const sections = [
       const { data: sessionData } = await supabase.auth.getSession();
       const isAdmin = Boolean(sessionData?.session);
 
-      let query = supabase.from('resources').select('*');
+      let query = supabase
+        .from('resources')
+        .select('*')
+        .neq('category', 'about_bio')
+        .neq('category', 'certificates');
       if (!isAdmin) {
         query = query.eq('is_published', true);
       }
