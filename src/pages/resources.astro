@@ -197,25 +197,58 @@ const sections = [
     return '<span style="font-size: 0.8rem; color: var(--muted);">No files attached</span>';
   }
 
-  (window as any).handleUnlockResource = (e: Event, id: string, expectedPw: string) => {
+  const resourcesProtectedMap = new Map<string, { password: string; files: any[] }>();
+
+  function renderUnlockedContent(id: string, files: any[]): string {
+    return `
+      <div>
+        ${renderFileLinks(files)}
+        <div style="margin-top: 0.5rem; text-align: right;">
+          <button type="button" onclick="window.handleLockResource('${id}')" style="background: none; border: none; font-size: 0.75rem; color: var(--muted); cursor: pointer; text-decoration: underline;">
+            🔒 Lock File
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderLockBox(id: string): string {
+    return `
+      <div style="margin-top: 0.75rem; padding: 0.85rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px;">
+        <p style="font-size: 0.8rem; margin: 0 0 0.5rem; color: var(--muted); font-weight: 500;">🔒 Password Protected: Enter password to access</p>
+        <form onsubmit="window.handleUnlockResource(event, '${id}')" style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <input type="password" id="res-pw-${id}" placeholder="Password" required style="flex: 1; min-width: 140px; padding: 0.35rem 0.65rem; font-size: 0.825rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink);" autocomplete="current-password" />
+          <button type="submit" class="button button--primary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem; border-radius: 4px;">Unlock</button>
+        </form>
+        <div id="res-err-${id}" style="color: #ef4444; font-size: 0.75rem; margin-top: 5px; display: none;">Incorrect password.</div>
+      </div>
+    `;
+  }
+
+  (window as any).handleUnlockResource = (e: Event, id: string) => {
     e.preventDefault();
+    const itemData = resourcesProtectedMap.get(id);
+    if (!itemData) return;
     const inputEl = document.getElementById(`res-pw-${id}`) as HTMLInputElement;
     const errEl = document.getElementById(`res-err-${id}`);
     const containerEl = document.getElementById(`res-action-${id}`);
     if (!inputEl || !containerEl) return;
 
-    if (inputEl.value.trim() === expectedPw) {
+    if (inputEl.value.trim() === itemData.password) {
       sessionStorage.setItem(`res_unlocked_${id}`, 'true');
-      const filesJson = containerEl.getAttribute('data-files');
-      let files = [];
-      try {
-        files = filesJson ? JSON.parse(filesJson) : [];
-      } catch (err) {}
-      containerEl.innerHTML = renderFileLinks(files);
+      containerEl.innerHTML = renderUnlockedContent(id, itemData.files);
     } else {
       if (errEl) errEl.style.display = 'block';
       inputEl.focus();
       inputEl.select();
+    }
+  };
+
+  (window as any).handleLockResource = (id: string) => {
+    sessionStorage.removeItem(`res_unlocked_${id}`);
+    const containerEl = document.getElementById(`res-action-${id}`);
+    if (containerEl) {
+      containerEl.innerHTML = renderLockBox(id);
     }
   };
 
@@ -251,26 +284,37 @@ const sections = [
           const date = item.created_at ? new Date(item.created_at).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
 
           const parsedRes = parseResourceData(item);
-          const isUnlocked = !parsedRes.isProtected || isAdmin || sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
+          if (parsedRes.isProtected) {
+            resourcesProtectedMap.set(item.id, {
+              password: parsedRes.password || '',
+              files: parsedRes.files
+            });
+          }
+
+          // Protected resources ALWAYS require entering the password (never auto-unlocked by admin session)
+          const isUnlocked = !parsedRes.isProtected
+            ? true
+            : sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
 
           let actionMarkup = '';
-          const escapedFilesJson = escapeHtml(JSON.stringify(parsedRes.files));
-
           if (isUnlocked) {
-            actionMarkup = `
-              <div id="res-action-${item.id}" data-files="${escapedFilesJson}">
-                ${renderFileLinks(parsedRes.files)}
-              </div>
-            `;
+            if (parsedRes.isProtected) {
+              actionMarkup = `
+                <div id="res-action-${item.id}">
+                  ${renderUnlockedContent(item.id, parsedRes.files)}
+                </div>
+              `;
+            } else {
+              actionMarkup = `
+                <div id="res-action-${item.id}">
+                  ${renderFileLinks(parsedRes.files)}
+                </div>
+              `;
+            }
           } else {
             actionMarkup = `
-              <div id="res-action-${item.id}" data-files="${escapedFilesJson}" style="margin-top: 0.75rem; padding: 0.85rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px;">
-                <p style="font-size: 0.8rem; margin: 0 0 0.5rem; color: var(--muted); font-weight: 500;">🔒 Password Protected: Enter password to access</p>
-                <form onsubmit="window.handleUnlockResource(event, '${item.id}', '${escapeHtml(parsedRes.password || '')}')" style="display: flex; gap: 6px; flex-wrap: wrap;">
-                  <input type="password" id="res-pw-${item.id}" placeholder="Password" required style="flex: 1; min-width: 140px; padding: 0.35rem 0.65rem; font-size: 0.825rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink);" autocomplete="current-password" />
-                  <button type="submit" class="button button--primary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem; border-radius: 4px;">Unlock</button>
-                </form>
-                <div id="res-err-${item.id}" style="color: #ef4444; font-size: 0.75rem; margin-top: 5px; display: none;">Incorrect password.</div>
+              <div id="res-action-${item.id}">
+                ${renderLockBox(item.id)}
               </div>
             `;
           }

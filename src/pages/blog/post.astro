@@ -406,7 +406,8 @@ import Icon from '@components/Icon.astro';
 
       // Access control & content display
       const parsed = parsePostData(data);
-      const isAlreadyUnlocked = !parsed.isProtected || isAdmin || sessionStorage.getItem(`post_unlocked_${data.id}`) === 'true';
+      // Protected articles ALWAYS require entering the password (never auto-unlocked by admin session)
+      const isAlreadyUnlocked = !parsed.isProtected || sessionStorage.getItem(`post_unlocked_${data.id}`) === 'true';
 
       if (isAlreadyUnlocked) {
         bodyEl.innerHTML = renderMarkdown(parsed.content || '');

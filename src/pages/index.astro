@@ -325,15 +325,37 @@ const formatDate = (date: Date) =>
               : '';
 
             const parsedRes = parseResourceData(item);
-            const isUnlocked = !parsedRes.isProtected || isAdmin || sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
-
             let linksMarkup = '';
-            if (parsedRes.isProtected && !isUnlocked) {
-              linksMarkup = `
-                <a href="/resources/" class="listing-read" style="display: inline-flex; align-items: center; gap: 4px; color: var(--blue);">
-                  🔑 Enter password to unlock <span aria-hidden="true">→</span>
-                </a>
-              `;
+
+            if (parsedRes.isProtected) {
+              const isUnlocked = sessionStorage.getItem(`res_unlocked_${item.id}`) === 'true';
+              if (isUnlocked && parsedRes.files.length > 0) {
+                if (parsedRes.files.length > 1) {
+                  linksMarkup = `
+                    <div class="resource-files-links" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem;">
+                      ${parsedRes.files.map((f: any) => `
+                        <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read" style="display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.65rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; font-size: 0.825rem; text-decoration: none;">
+                          <span>📄 ${escapeHtml(normalizeFileTitle(f.title))}</span>
+                          <span style="font-size: 0.75rem; color: var(--muted);">${f.size ? escapeHtml(f.size) + ' ↗' : '↗'}</span>
+                        </a>
+                      `).join('')}
+                    </div>
+                  `;
+                } else {
+                  const f = parsedRes.files[0];
+                  linksMarkup = `
+                    <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read">
+                      ${escapeHtml(normalizeFileTitle(f.title))} <span aria-hidden="true">↗</span>
+                    </a>
+                  `;
+                }
+              } else {
+                linksMarkup = `
+                  <a href="/resources/" class="listing-read" style="display: inline-flex; align-items: center; gap: 4px; color: var(--blue);">
+                    🔑 Enter password to unlock <span aria-hidden="true">→</span>
+                  </a>
+                `;
+              }
             } else if (parsedRes.files.length > 1) {
               linksMarkup = `
                 <div class="resource-files-links" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem;">
