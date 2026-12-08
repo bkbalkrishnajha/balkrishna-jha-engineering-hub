@@ -62,7 +62,10 @@ const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${site.email}`;
     </div>
     <div class="footer-bottom">
       <span>© {new Date().getFullYear()} {site.name}. All rights reserved.</span>
-      <a href="#top" class="back-to-top">Back to top ↑</a>
+      <a href="#top" class="back-to-top">
+        <span>Back to top</span>
+        <Icon name="arrow-up" size={14} />
+      </a>
     </div>
   </div>
 </footer>
@@ -81,7 +84,7 @@ const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${site.email}`;
       if (copyBadge && copyText) {
         copyBadge.classList.add('is-copied');
         const isNepali = document.documentElement.lang === 'ne';
-        copyText.textContent = isNepali ? 'कपि भयो!' : 'Copied!';
+        copyText.textContent = isNepali ? 'कपि भयो' : 'Copied';
         if (copyIcon) {
           copyIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
         }

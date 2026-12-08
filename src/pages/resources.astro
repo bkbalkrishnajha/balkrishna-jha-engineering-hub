@@ -174,14 +174,19 @@ const sections = [
     return { isProtected: false, files };
   }
 
+  const SVG_LOCK = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+  const SVG_UNLOCK = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+  const SVG_FILE = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
+  const SVG_ARROW_UP_RIGHT = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>';
+
   function renderFileLinks(files: { title: string; url: string; size?: string }[]): string {
     if (files.length > 1) {
       return `
-        <div class="resource-files-links" style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem;">
+        <div class="resource-files-links" style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
           ${files.map((f: any) => `
-            <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read" style="display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0.65rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 6px; font-size: 0.825rem; text-decoration: none;">
-              <span>📄 ${escapeHtml(normalizeFileTitle(f.title))}</span>
-              <span style="font-size: 0.75rem; color: var(--muted);">${f.size ? escapeHtml(f.size) + ' ↗' : '↗'}</span>
+            <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="resource-file-row">
+              <span class="resource-file-row__name">${SVG_FILE} <span>${escapeHtml(normalizeFileTitle(f.title))}</span></span>
+              <span class="resource-file-row__meta">${f.size ? escapeHtml(f.size) : ''} ${SVG_ARROW_UP_RIGHT}</span>
             </a>
           `).join('')}
         </div>
@@ -190,11 +195,11 @@ const sections = [
       const f = files[0];
       return `
         <a href="${sanitizeUrl(f.url)}" target="_blank" rel="noopener noreferrer" class="listing-read">
-          ${escapeHtml(normalizeFileTitle(f.title))} <span aria-hidden="true">↗</span>
+          ${escapeHtml(normalizeFileTitle(f.title))} ${SVG_ARROW_UP_RIGHT}
         </a>
       `;
     }
-    return '<span style="font-size: 0.8rem; color: var(--muted);">No files attached</span>';
+    return '<span style="font-size: 13px; color: var(--muted);">No files attached</span>';
   }
 
   const resourcesProtectedMap = new Map<string, { password: string; files: any[] }>();
@@ -203,9 +208,9 @@ const sections = [
     return `
       <div>
         ${renderFileLinks(files)}
-        <div style="margin-top: 0.5rem; text-align: right;">
-          <button type="button" onclick="window.handleLockResource('${id}')" style="background: none; border: none; font-size: 0.75rem; color: var(--muted); cursor: pointer; text-decoration: underline;">
-            🔒 Lock File
+        <div style="margin-top: 8px; text-align: right;">
+          <button type="button" onclick="window.handleLockResource('${id}')" style="display: inline-flex; align-items: center; gap: 4px; background: none; border: none; font-size: 12px; color: var(--muted); cursor: pointer; text-decoration: underline;">
+            ${SVG_LOCK} Lock File
           </button>
         </div>
       </div>
@@ -214,13 +219,13 @@ const sections = [
 
   function renderLockBox(id: string): string {
     return `
-      <div style="margin-top: 0.75rem; padding: 0.85rem; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px;">
-        <p style="font-size: 0.8rem; margin: 0 0 0.5rem; color: var(--muted); font-weight: 500;">🔒 Password Protected: Enter password to access</p>
-        <form onsubmit="window.handleUnlockResource(event, '${id}')" style="display: flex; gap: 6px; flex-wrap: wrap;">
-          <input type="password" id="res-pw-${id}" placeholder="Password" required style="flex: 1; min-width: 140px; padding: 0.35rem 0.65rem; font-size: 0.825rem; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink);" autocomplete="current-password" />
-          <button type="submit" class="button button--primary" style="padding: 0.35rem 0.85rem; font-size: 0.8rem; border-radius: 4px;">Unlock</button>
+      <div style="margin-top: 12px; padding: 12px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px;">
+        <p style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 0 0 8px; color: var(--muted); font-weight: 500;">${SVG_LOCK} Enter password to view</p>
+        <form onsubmit="window.handleUnlockResource(event, '${id}')" style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <input type="password" id="res-pw-${id}" placeholder="Password" required style="flex: 1; min-width: 140px; padding: 6px 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink);" autocomplete="current-password" />
+          <button type="submit" class="button button--primary" style="min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 6px;">Unlock</button>
         </form>
-        <div id="res-err-${id}" style="color: #ef4444; font-size: 0.75rem; margin-top: 5px; display: none;">Incorrect password.</div>
+        <div id="res-err-${id}" style="color: #dc2626; font-size: 12px; margin-top: 6px; display: none;">Incorrect password</div>
       </div>
     `;
   }
@@ -302,10 +307,10 @@ const sections = [
               actionMarkup = `
                 <div id="res-action-${item.id}">
                   ${renderFileLinks(parsedRes.files)}
-                  ${isAdmin ? `<div style="margin-top: 0.4rem; font-size: 0.72rem; color: #16a34a; font-weight: 600;">🔓 Unlocked for Admin · Password: <code style="background:rgba(0,0,0,0.06);padding:1px 4px;border-radius:3px;">${escapeHtml(parsedRes.password || '')}</code></div>` : `
-                    <div style="margin-top: 0.5rem; text-align: right;">
-                      <button type="button" onclick="window.handleLockResource('${item.id}')" style="background: none; border: none; font-size: 0.75rem; color: var(--muted); cursor: pointer; text-decoration: underline;">
-                        🔒 Lock File
+                  ${isAdmin ? `<div class="admin-unlock-note">${SVG_UNLOCK} Unlocked for Admin · Password: <code>${escapeHtml(parsedRes.password || '')}</code></div>` : `
+                    <div style="margin-top: 8px; text-align: right;">
+                      <button type="button" onclick="window.handleLockResource('${item.id}')" style="display: inline-flex; align-items: center; gap: 4px; background: none; border: none; font-size: 12px; color: var(--muted); cursor: pointer; text-decoration: underline;">
+                        ${SVG_LOCK} Lock File
                       </button>
                     </div>
                   `}
@@ -328,12 +333,12 @@ const sections = [
 
           return `
             <article class="listing-card">
-              <div class="listing-meta" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+              <div class="listing-meta" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <span class="listing-category">${escapeHtml(categoryName)}</span>
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                  ${parsedRes.isProtected ? `<span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 0.725rem; font-weight: 600; background: rgba(217, 119, 6, 0.12); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); border-radius: 9999px;">🔒 Protected</span>` : ''}
-                  ${item.is_published === false ? `<span style="display: inline-flex; align-items: center; padding: 2px 8px; font-size: 0.725rem; font-weight: 600; background: rgba(239, 68, 68, 0.12); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 9999px;">Admin Only</span>` : ''}
-                  ${item.file_size ? `<span>${escapeHtml(item.file_size)}</span>` : `<span>${escapeHtml(date)}</span>`}
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  ${parsedRes.isProtected ? `<span class="status-tag status-tag--protected">${SVG_LOCK} Protected</span>` : ''}
+                  ${item.is_published === false ? `<span class="status-tag" style="background: rgba(220, 38, 38, 0.1); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.25);">Admin Only</span>` : ''}
+                  ${item.file_size && !(parsedRes.isProtected && /password/i.test(item.file_size)) ? `<span>${escapeHtml(item.file_size)}</span>` : `<span>${escapeHtml(date)}</span>`}
                 </div>
               </div>
               <h2>${escapeHtml(item.title)}</h2>

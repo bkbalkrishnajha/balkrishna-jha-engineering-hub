@@ -44,9 +44,9 @@ const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.s
         <Icon name="search" size={18} />
       </button>
       <a class="header-calendar" href="/calendar/" aria-label="Open Nepali calendar">
-        <span class="header-calendar__label">NEPAL STANDARD TIME</span>
+        <span class="header-calendar__label">Nepal Standard Time</span>
         <time class="header-calendar__time" data-header-nepal-time aria-live="off">--:--</time>
-        <span class="header-calendar__date" data-header-nepal-date>मिति लोड हुँदैछ…</span>
+        <span class="header-calendar__date" data-header-nepal-date>Loading date</span>
       </a>
       <div class="language-switch" role="group" aria-label="Choose language">
         <button type="button" data-language="en" aria-pressed="true">EN</button>
