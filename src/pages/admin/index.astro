@@ -375,7 +375,7 @@ import Container from '@components/Container.astro';
             <h3>Upload New File</h3>
             <p class="text-muted text-sm">Select any PDF, Word document, DWG file, or image to upload directly to your public bucket.</p>
             <div class="file-picker-row">
-              <input type="file" id="storage-file-input" class="admin-file-input" />
+              <input type="file" id="storage-file-input" class="admin-file-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.dwg,.dxf,.zip,.png,.jpg,.jpeg,.webp" />
               <button type="button" id="storage-upload-btn" class="btn btn-primary btn-sm">Upload File</button>
             </div>
             <div id="upload-progress-bar" class="progress-bar-wrap" style="display: none;">
@@ -1883,7 +1883,7 @@ import Container from '@components/Container.astro';
       .order('created_at', { ascending: false });
 
     if (error) {
-      resContainer.innerHTML = `<div class="empty-state">Error loading: ${error.message}</div>`;
+      resContainer.innerHTML = `<div class="empty-state">Error loading: ${escapeHtml(error.message)}</div>`;
       return;
     }
 
@@ -2001,7 +2001,7 @@ import Container from '@components/Container.astro';
     const { data, error } = await supabase.from('projects').select('*').order('created_at', { ascending: false });
 
     if (error) {
-      projContainer.innerHTML = `<div class="empty-state">Error: ${error.message}</div>`;
+      projContainer.innerHTML = `<div class="empty-state">Error: ${escapeHtml(error.message)}</div>`;
       return;
     }
 
@@ -2231,7 +2231,7 @@ import Container from '@components/Container.astro';
     const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false });
 
     if (error) {
-      postsContainer.innerHTML = `<div class="empty-state">Error: ${error.message}</div>`;
+      postsContainer.innerHTML = `<div class="empty-state">Error: ${escapeHtml(error.message)}</div>`;
       return;
     }
 
@@ -2339,6 +2339,12 @@ import Container from '@components/Container.astro';
 
   refreshFilesBtn?.addEventListener('click', loadStorageFiles);
 
+  const ALLOWED_UPLOAD_EXTS = new Set([
+    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+    'txt', 'csv', 'dwg', 'dxf', 'zip', 'png', 'jpg', 'jpeg', 'webp'
+  ]);
+  const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
+
   uploadBtn?.addEventListener('click', async () => {
     if (!fileInput.files || fileInput.files.length === 0) {
       alert('Please select a file to upload first.');
@@ -2346,7 +2352,18 @@ import Container from '@components/Container.astro';
     }
 
     const file = fileInput.files[0];
-    const cleanFileName = `${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
+      showFeedback(`Blocked file type ".${ext}". Allowed: PDF, Office docs, DWG/DXF, CSV/TXT, ZIP, PNG/JPG/WebP.`, true);
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      showFeedback('File exceeds the 50 MB upload limit.', true);
+      return;
+    }
+
+    const safeBaseName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const cleanFileName = `${Date.now()}-${safeBaseName}`;
 
     uploadBtn.setAttribute('disabled', 'true');
     uploadBtn.textContent = 'Uploading...';
@@ -2370,7 +2387,7 @@ import Container from '@components/Container.astro';
     const { data, error } = await supabase.storage.from('portfolio-assets').list('', { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
 
     if (error) {
-      filesContainer.innerHTML = `<div class="empty-state">Error loading bucket: ${error.message}. Make sure the bucket 'portfolio-assets' exists and is public in Supabase.</div>`;
+      filesContainer.innerHTML = `<div class="empty-state">Error loading bucket: ${escapeHtml(error.message)}. Make sure the bucket 'portfolio-assets' exists and is public in Supabase.</div>`;
       return;
     }
 

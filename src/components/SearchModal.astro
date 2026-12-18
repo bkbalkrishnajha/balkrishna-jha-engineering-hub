@@ -247,7 +247,12 @@
   });
 
   async function performSearch(query: string) {
-    const pattern = `%${query}%`;
+    const safeQuery = query.replace(/[,().%_*\\]/g, ' ').trim();
+    if (!safeQuery) {
+      resultsContainer.innerHTML = `<div class="search-no-results">No results found for "<strong>${escapeHtml(query)}</strong>"</div>`;
+      return;
+    }
+    const pattern = `%${safeQuery}%`;
 
     const [resourcesRes, postsRes] = await Promise.all([
       supabase
@@ -261,7 +266,7 @@
         .from('posts')
         .select('id, title, excerpt, category, slug, created_at, cover_image')
         .eq('is_published', true)
-        .or(`title.ilike.${pattern},excerpt.ilike.${pattern},content.ilike.${pattern}`)
+        .or(`title.ilike.${pattern},excerpt.ilike.${pattern}`)
         .order('created_at', { ascending: false })
         .limit(10),
     ]);

@@ -59,9 +59,9 @@ import PageIntro from '@components/PageIntro.astro';
           container.style.display = 'grid';
           container.innerHTML = data.map((p: any) => `
             <article class="project-case-study">
-              ${p.cover_image ? `
+              ${p.cover_image && sanitizeUrl(p.cover_image, true) ? `
                 <img
-                  src="${escapeHtml(p.cover_image)}"
+                  src="${sanitizeUrl(p.cover_image, true)}"
                   alt="${escapeHtml(p.title)}"
                   loading="lazy"
                   style="width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; margin-bottom: 1.25rem;"
@@ -76,9 +76,9 @@ import PageIntro from '@components/PageIntro.astro';
               </div>
               ${p.summary ? `<p class="project-case-study__summary">${escapeHtml(p.summary)}</p>` : ''}
               ${p.description ? `<div class="prose project-content"><p style="white-space: pre-line;">${escapeHtml(p.description)}</p></div>` : ''}
-              ${p.report_file_url ? `
+              ${p.report_file_url && sanitizeUrl(p.report_file_url) ? `
                 <div style="margin-top: 1.25rem;">
-                  <a href="${escapeHtml(p.report_file_url)}" target="_blank" rel="noopener noreferrer" class="button button--secondary">
+                  <a href="${sanitizeUrl(p.report_file_url)}" target="_blank" rel="noopener noreferrer" class="button button--secondary">
                     View Report / Case Study ↗
                   </a>
                 </div>
@@ -102,6 +102,16 @@ import PageIntro from '@components/PageIntro.astro';
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+  }
+
+  function sanitizeUrl(url: string, allowDataImage = false): string {
+    if (!url) return '';
+    const trimmed = url.trim();
+    const pattern = allowDataImage ? /^(https?:\/\/|\/|data:image\/)/i : /^(https?:\/\/|\/)/i;
+    if (pattern.test(trimmed)) {
+      return escapeHtml(trimmed);
+    }
+    return '';
   }
 
   loadProjects();
