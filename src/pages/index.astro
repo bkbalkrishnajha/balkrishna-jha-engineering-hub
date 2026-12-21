@@ -18,14 +18,15 @@ const formatDate = (date: Date) =>
 ---
 <BaseLayout title={site.title} description={site.description}>
   <section class="hero hero--portfolio">
+    <canvas id="hero-halftone-canvas" class="hero-halftone-canvas" aria-hidden="true"></canvas>
     <Container>
       <div class="hero-grid hero-grid--portfolio">
         <div class="hero-copy hero-copy--portfolio">
           <p class="hero-kicker">
-            <span data-en="Civil Engineer" data-ne="सिभिल इन्जिनियर">Civil Engineer</span>
+            <span data-en="Civil Engineer" data-ne="सिभिल इन्जिनियर" data-scramble>Civil Engineer</span>
             <span class="hero-kicker__divider">/</span> Nepal
           </p>
-          <h1 class="hero-name">Balkrishna Jha</h1>
+          <h1 class="hero-name" data-scramble>Balkrishna Jha</h1>
           <p
             class="hero-lead"
             data-en="A personal website showcasing my civil engineering works, technical insights, and professional resources."
@@ -79,12 +80,13 @@ const formatDate = (date: Date) =>
             {posts.map((post) => (
               <article class="listing-card">
                 {post.data.coverImage && (
-                  <img
-                    src={post.data.coverImage}
-                    alt={post.data.title}
-                    loading="lazy"
-                    style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:16px"
-                  />
+                  <div class="img-reveal-wrap">
+                    <img
+                      src={post.data.coverImage}
+                      alt={post.data.title}
+                      loading="lazy"
+                    />
+                  </div>
                 )}
                 <div class="listing-meta">
                   <span class="listing-category">{post.data.category}</span>
@@ -264,12 +266,13 @@ const formatDate = (date: Date) =>
               <article class="listing-card">
                 ${safeCover ? `
                   <a href="${postUrl}" style="display: block;">
-                    <img
-                      src="${safeCover}"
-                      alt="${escapeHtml(post.title)}"
-                      loading="lazy"
-                      style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:16px"
-                    />
+                    <div class="img-reveal-wrap">
+                      <img
+                        src="${safeCover}"
+                        alt="${escapeHtml(post.title)}"
+                        loading="lazy"
+                      />
+                    </div>
                   </a>
                 ` : ''}
                 <div class="listing-meta" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem;">
@@ -470,6 +473,155 @@ const formatDate = (date: Date) =>
       authorEl.textContent = `— ${picked.author}`;
       const isNepali = document.documentElement.lang === 'ne';
       quoteEl.textContent = isNepali ? picked.ne : picked.en;
+    }
+
+    // 1. Text Scramble on Hero (skipped on reduced-motion or Devanagari script)
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·—';
+
+    function runTextScramble(el: HTMLElement, duration = 520) {
+      if (prefersReducedMotion || document.documentElement.lang === 'ne') return;
+      const target = el.dataset.en || el.textContent || '';
+      if (!target || /[^\x20-\x7E]/.test(target)) return;
+      const start = performance.now();
+      const length = target.length;
+
+      const step = (now: number) => {
+        const progress = Math.min((now - start) / duration, 1);
+        const lockedCount = Math.floor(progress * length);
+        let output = '';
+        for (let i = 0; i < length; i++) {
+          if (target[i] === ' ') {
+            output += ' ';
+          } else if (i < lockedCount) {
+            output += target[i];
+          } else {
+            output += SCRAMBLE_CHARS[Math.floor(Math.random() * SCRAMBLE_CHARS.length)];
+          }
+        }
+        el.textContent = output;
+        if (progress < 1) {
+          requestAnimationFrame(step);
+        } else {
+          el.textContent = target;
+        }
+      };
+      requestAnimationFrame(step);
+    }
+
+    document.querySelectorAll<HTMLElement>('[data-scramble]').forEach((el, idx) => {
+      setTimeout(() => runTextScramble(el, idx === 0 ? 420 : 540), idx * 60);
+      if (el.classList.contains('hero-name')) {
+        el.addEventListener('mouseenter', () => runTextScramble(el, 420));
+      }
+    });
+
+    // 2. Interactive Halftone Blueprint Dot-Matrix Canvas in Hero
+    const heroCanvas = document.getElementById('hero-halftone-canvas') as HTMLCanvasElement | null;
+    const heroSection = heroCanvas?.closest('.hero--portfolio') as HTMLElement | null;
+
+    if (heroCanvas && heroSection) {
+      const ctx = heroCanvas.getContext('2d');
+      let width = 0;
+      let height = 0;
+      let pointerX = -9999;
+      let pointerY = -9999;
+      let targetX = -9999;
+      let targetY = -9999;
+      let pointerActive = false;
+      let rafId = 0;
+      const spacing = 24;
+      const influenceRadius = 150;
+
+      const resizeCanvas = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = heroSection.getBoundingClientRect();
+        width = rect.width;
+        height = rect.height;
+        heroCanvas.width = Math.round(width * dpr);
+        heroCanvas.height = Math.round(height * dpr);
+        ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawDots();
+      };
+
+      const drawDots = () => {
+        if (!ctx || width <= 0 || height <= 0) return;
+        ctx.clearRect(0, 0, width, height);
+
+        const cols = Math.ceil(width / spacing) + 1;
+        const rows = Math.ceil(height / spacing) + 1;
+        const offsetX = (width - (cols - 1) * spacing) / 2;
+        const offsetY = (height - (rows - 1) * spacing) / 2;
+
+        for (let r = 0; r < rows; r++) {
+          const y = offsetY + r * spacing;
+          for (let c = 0; c < cols; c++) {
+            const x = offsetX + c * spacing;
+            let radius = 1.1;
+            let alpha = 0.14;
+
+            if (!prefersReducedMotion && pointerX > -1000) {
+              const dx = x - pointerX;
+              const dy = y - pointerY;
+              const dist = Math.hypot(dx, dy);
+              if (dist < influenceRadius) {
+                const factor = 1 - dist / influenceRadius;
+                const eased = factor * factor;
+                radius = 1.1 + eased * 2.5;
+                alpha = 0.14 + eased * 0.42;
+              }
+            }
+
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(163, 169, 184, ${alpha.toFixed(3)})`;
+            ctx.fill();
+          }
+        }
+      };
+
+      const animateCanvas = () => {
+        pointerX += (targetX - pointerX) * 0.16;
+        pointerY += (targetY - pointerY) * 0.16;
+        drawDots();
+
+        const settled = Math.abs(targetX - pointerX) < 0.4 && Math.abs(targetY - pointerY) < 0.4;
+        if (pointerActive || !settled) {
+          rafId = requestAnimationFrame(animateCanvas);
+        } else {
+          rafId = 0;
+        }
+      };
+
+      const scheduleCanvas = () => {
+        if (!rafId && !prefersReducedMotion) {
+          rafId = requestAnimationFrame(animateCanvas);
+        }
+      };
+
+      heroSection.addEventListener('pointermove', (e) => {
+        const rect = heroSection.getBoundingClientRect();
+        targetX = e.clientX - rect.left;
+        targetY = e.clientY - rect.top;
+        if (pointerX < -1000) {
+          pointerX = targetX;
+          pointerY = targetY;
+        }
+        pointerActive = true;
+        scheduleCanvas();
+      });
+
+      heroSection.addEventListener('pointerleave', () => {
+        pointerActive = false;
+        targetX = -9999;
+        targetY = -9999;
+        pointerX = -9999;
+        pointerY = -9999;
+        drawDots();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
     }
   </script>
 </BaseLayout>

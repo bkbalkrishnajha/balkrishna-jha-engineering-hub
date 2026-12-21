@@ -124,12 +124,13 @@ const formatDate = (date: Date) =>
             <article class="listing-card">
               ${safeCover ? `
                 <a href="${postUrl}" style="display: block;">
-                  <img
-                    src="${safeCover}"
-                    alt="${escapeHtml(post.title)}"
-                    loading="lazy"
-                    style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:16px"
-                  />
+                  <div class="img-reveal-wrap">
+                    <img
+                      src="${safeCover}"
+                      alt="${escapeHtml(post.title)}"
+                      loading="lazy"
+                    />
+                  </div>
                 </a>
               ` : ''}
               <div class="listing-meta" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">

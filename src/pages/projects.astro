@@ -60,12 +60,13 @@ import PageIntro from '@components/PageIntro.astro';
           container.innerHTML = data.map((p: any) => `
             <article class="project-case-study">
               ${p.cover_image && sanitizeUrl(p.cover_image, true) ? `
-                <img
-                  src="${sanitizeUrl(p.cover_image, true)}"
-                  alt="${escapeHtml(p.title)}"
-                  loading="lazy"
-                  style="width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px; margin-bottom: 1.25rem;"
-                />
+                <div class="img-reveal-wrap">
+                  <img
+                    src="${sanitizeUrl(p.cover_image, true)}"
+                    alt="${escapeHtml(p.title)}"
+                    loading="lazy"
+                  />
+                </div>
               ` : ''}
               <div class="project-case-study__top">
                 <div>
